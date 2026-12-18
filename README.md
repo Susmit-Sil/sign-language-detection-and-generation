@@ -1,12 +1,32 @@
-# Sign Language Detection and Generation
+# GenAI ASL Communicator (Sign Language Detection and Generation)
 
-This project features a real-time American Sign Language (ASL) detection and generation system built with Python, YOLOv8, and Streamlit. It unifies two core capabilities: capturing webcam video to detect sign language hand gestures in real-time, and taking text input to generate corresponding animated ASL signs.
+A bidirectional American Sign Language (ASL) translation application built with Python, Streamlit, YOLOv8, and Ollama. It unifies two modes in a single Streamlit interface (`app.py`):
+
+- **ASL → Text (Recognize):** Real-time webcam and image-based sign detection using YOLOv8 (`yolov8n`) across 5 word/phrase gesture classes (`Hello`, `I Love You`, `No`, `Thank You`, `Yes`).
+- **Text → ASL (Generate):** English-to-ASL gloss translation via Ollama (`llama3.1`), paired with WLASL word-level video-clip retrieval, an ASL alphabet fingerspelling fallback, and animated GIF stitching.
+
+> **Architecture Note:** An earlier ControlNet / SDXL-Turbo diffusion-based generation prototype was replaced with the current WLASL clip-retrieval and fingerspelling pipeline for better reliability and lower latency.
 
 ## Features
-- **Real-Time Detection:** Uses YOLOv8 to detect ASL alphabets from live webcam feed.
-- **Text-to-ASL Generation:** Converts input text into a sequence of ASL gestures displayed as an animated GIF.
-- **Interactive UI:** A unified Streamlit interface allows users to easily toggle between detection and generation modes.
-- **Custom Model Training:** Includes scripts for preparing datasets, augmenting data, and training YOLOv8 models from scratch.
+
+- **Real-Time Word/Phrase Detection (`ASL → Text`):** Uses YOLOv8 (`RealTimeObjectDetection`) to detect 5 sign classes — **Hello**, **I Love You**, **No**, **Thank You**, and **Yes** — from a live webcam feed or uploaded images, with configurable confidence thresholds and detection history.
+- **Text-to-ASL GIF Generation (`Text → ASL`):**
+  1. Translates English sentences into uppercase ASL glosses using local **Ollama (`llama3.1`)** (`translator.py`), including refusal/content-moderation handling (`ContentRejectedError`).
+  2. Retrieves full motion frames from **WLASL** video clips (`wlasl_loader.py` via `image_loader.py`).
+  3. Falls back to **ASL alphabet fingerspelling** (`asl_datasets/asl_alphabet_train` or `ayuraj_asl`, including animated `J.gif` / `Z.gif` motion frames) when a word clip is unavailable.
+  4. Stitches the resulting frames with per-word title cards and transitions into `asl_output.gif` (`animator.py`).
+- **Unified Streamlit UI:** Switch seamlessly between **Text → ASL (Generate)** and **ASL → Text (Recognize)** from the sidebar.
+- **YOLOv8 Training Pipeline:** Includes Pascal VOC XML-to-YOLO dataset conversion (`RealTimeObjectDetection/convert_voc_to_yolo.py`) and augmented YOLOv8 training (`RealTimeObjectDetection/train.py`).
+
+## Prerequisites
+
+- **Python 3.9+**
+- **Ollama** installed and running locally with the `llama3.1` model pulled:
+  ```bash
+  ollama pull llama3.1
+  ```
+- **Webcam** (for live ASL → Text detection)
+- **CUDA-compatible GPU** (optional, recommended for faster YOLOv8 inference and training)
 
 ## Setup Instructions
 
@@ -16,43 +36,48 @@ This project features a real-time American Sign Language (ASL) detection and gen
    cd sign-language-detection-and-generation
    ```
 
-2. **Download Datasets & Set Up YOLO Model:**
-   Since large generic datasets and heavy trained YOLO models (`*.pt`) are not version-controlled via Git to keep the repository extremely fast, you need to acquire them locally:
-   - **For ASL Generation:** Run the downloader script. You'll need Kaggle CLI installed.
-     ```bash
-     python download_datasets.py
+2. **Set Up Python Environments:**
+   See [AGENT_SETUP.md](AGENT_SETUP.md) for full details on the two environments:
+   - **YOLOv8 / Detection environment** (`RealTimeObjectDetection/signlang_venv`, used by `run_app.bat`):
+     ```powershell
+     python -m venv RealTimeObjectDetection\signlang_venv
+     .\RealTimeObjectDetection\signlang_venv\Scripts\Activate.ps1
+     pip install -r RealTimeObjectDetection\requirements.txt
+     pip install ollama
      ```
-   - **For ASL Real-Time Recognition:** You need a trained YOLOv8 model named `best.pt`.
-     Place your pre-trained model inside `RealTimeObjectDetection/runs/detect/sign_language/weights/best.pt` or directly under `RealTimeObjectDetection/best.pt`.
-     *Note: If you don't have one, you can train a new real-time model using `RealTimeObjectDetection/train.py`.*
+   - **Root dependencies** (`requirements.txt`, used for Text → ASL utilities and dataset scripts):
+     ```powershell
+     pip install -r requirements.txt
+     ```
 
-3. **Run the Initialization Script:**
-   The easiest way to get started is by running the `run_app.bat` script, which automatically sets up the Python virtual environment, installs dependencies, and launches the app.
-   ```cmd
-   run_app.bat
-   ```
+3. **Acquire Datasets & Trained YOLO Weights:**
+   Large datasets (`asl_datasets/`) and model weights (`*.pt`) are excluded from Git:
+   - **For Text → ASL Generation:**
+     - Run `python download_datasets.py` (requires Kaggle CLI credentials) to download ASL Alphabet / Sign MNIST / Ayuraj ASL into `asl_datasets/`.
+     - Place WLASL data under `asl_datasets/wlasl/` or `asl_datasets/wlasl-complete/` (`WLASL_v0.3.json` and `videos/`), or let `wlasl_loader.py` fetch clips as needed (`yt-dlp` / `requests`).
+   - **For ASL → Text Recognition:**
+     Place your trained 5-class YOLOv8 weights (`best.pt`) in `RealTimeObjectDetection/runs/detect/sign_language_aug/weights/best.pt` (or under `sign_language3/`, `sign_language2/`, `sign_language/`, or `RealTimeObjectDetection/best.pt`).
+     *You can train your own weights using `RealTimeObjectDetection/train.py`.*
 
-4. **Alternatively, manually set up the environment:**
-   ```bash
-   python -m venv signlang_venv
-   signlang_venv\Scripts\activate
-   pip install -r requirements.txt
-   streamlit run app.py
-   ```
+## How to Run the App
+
+- **Windows (recommended):** Run `run_app.bat` (activates `RealTimeObjectDetection\signlang_venv`, ensures `ollama` is installed, and launches `streamlit run app.py` at `http://localhost:8501`).
+- **Manual launch:**
+  ```powershell
+  streamlit run app.py
+  ```
+- **Standalone Detection App:** Run `RealTimeObjectDetection\run_app.bat` or `streamlit run RealTimeObjectDetection\app.py`.
 
 ## Project Structure
-- `app.py`: The main Streamlit application script.
-- `run_app.bat`: Windows batch script for automated environment setup and application launch.
-- `requirements.txt`: List of required Python packages.
-- `image_loader.py` / `wlasl_loader.py` / `sign_mnist_loader.py`: Utilities for handling various sign language datasets.
-- `translator.py` / `generator.py` / `animator.py` / `skeleton_builder.py`: Core modules for the text-to-ASL generation pipeline.
-- `download_datasets.py`: Script to download required training and testing datasets.
 
-## Requirements
-- Python 3.9+
-- A working webcam (for real-time detection)
-- CUDA-compatible GPU (optional, but highly recommended for fast YOLOv8 inference and training)
-
-## How to Compile/Run the App
-Simply execute the `run_app.bat` file in your terminal or double-click it in the File Explorer. This will open the Streamlit application in your default web browser.
+- `app.py`: Main unified Streamlit app (`Text → ASL` and `ASL → Text`).
+- `translator.py`: English-to-ASL gloss translation using Ollama (`llama3.1`) with refusal detection.
+- `generator.py`: Generates and indexes per-word sign frames in `temp_frames/metadata.json`.
+- `image_loader.py`: Resolves each gloss to WLASL motion frames first, with ASL alphabet fingerspelling fallback (and animated `J`/`Z` support).
+- `wlasl_loader.py`: Loads `WLASL_v0.3.json`, locates/downloads WLASL videos, and extracts motion frames.
+- `animator.py`: Stitches frames and word title cards into `asl_output.gif`.
+- `download_datasets.py`: Interactive Kaggle downloader for ASL Alphabet, Sign Language MNIST, and Ayuraj ASL datasets.
+- `sign_mnist_loader.py` / `wlasl_resized_loader.py` / `skeleton_builder.py`: Auxiliary dataset and hand-landmark skeleton utilities.
+- `RealTimeObjectDetection/`: YOLOv8 training (`train.py`), VOC-to-YOLO dataset converter (`convert_voc_to_yolo.py`), standalone detection UI (`app.py`), and `requirements.txt`.
+- `run_app.bat` / `AGENT_SETUP.md` / `requirements.txt`: Launcher, setup guide, and Python dependencies.
 
