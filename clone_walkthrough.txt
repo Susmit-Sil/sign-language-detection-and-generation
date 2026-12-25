@@ -39,7 +39,12 @@ Files to Delete:
 
 5. [RealTimeObjectDetection.zip] (Size: ~226 MB)
    - Path: e:\Hackathon\RealTimeObjectDetection.zip
-   - Contains: Compressed version of the YOLO project code. Safe to delete.
+   - Contains: Compressed version of the YOLO project code & trained `best.pt` weights. Safe to delete since it is uploaded.
+
+6. [E:\ollama models\] (Size: ~4.58 GB)
+   - Path: E:\ollama models (configured via `OLLAMA_MODELS` env var)
+   - Contains: Standard public `llama3.1:latest` model used by `translator.py` (Text -> ASL). Not custom-trained; re-downloadable anytime via `ollama pull llama3.1`.
+   - Note: `E:\AI models` (~0.98 GB) is NOT used by this project (it holds HF/PyTorch training caches for `E:\Project`, plus your HF login `token`/`stored_tokens`).
 
 How to Delete Safely:
 ---------------------
@@ -50,6 +55,7 @@ Or using PowerShell/Command Prompt:
    Remove-Item -Recurse -Force RealTimeObjectDetection/signlang_venv
    Remove-Item asl_datasets.zip
    Remove-Item RealTimeObjectDetection.zip
+   ollama rm llama3.1   # Frees ~4.58 GB from E:\ollama models
 
 
 --------------------------------------------------------------------------------
@@ -100,20 +106,34 @@ Step C: Recreate the RealTimeObjectDetection Virtual Environment
 3. Install its dependencies:
    pip install -r RealTimeObjectDetection/requirements.txt
 
-Step D: Download Datasets from Hugging Face
--------------------------------------------
+Step D: Download Datasets & Trained YOLO Weights from Hugging Face
+--------------------------------------------------------------------
 1. Activate your root virtual environment (Step B).
 2. Install huggingface_hub if it isn't already installed:
    pip install huggingface_hub
    
-3. Run the following command to download your datasets zip directly from Hugging Face back into your project:
+3. Run the following command to download your dataset & YOLO zips directly from Hugging Face back into your project:
    huggingface-cli download --repo-type dataset susmitsil07/sign-language-dataset --local-dir .
    
-4. Extract the downloaded `asl_datasets.zip` using PowerShell:
-   Expand-Archive -Path asl_datasets.zip -DestinationPath asl_datasets
+4. Extract `asl_datasets.zip` (needed for Text -> ASL clips & fingerspelling):
+   Expand-Archive -Path asl_datasets.zip -DestinationPath . -Force
+   (Note: If the zip extracted flat files instead of an `asl_datasets\` folder, use `-DestinationPath asl_datasets`. Verify that `asl_datasets\asl_alphabet_train` and `asl_datasets\wlasl` / `wlasl-complete` are directly inside `asl_datasets\` and not double-nested.)
    
-5. (Optional) Extract the `RealTimeObjectDetection.zip` if you need to restore any deleted custom scripts or model files in that subfolder:
-   Expand-Archive -Path RealTimeObjectDetection.zip -DestinationPath RealTimeObjectDetection -Force
+5. Extract `RealTimeObjectDetection.zip` (REQUIRED for ASL -> Text, since `runs\detect\...\weights\best.pt` is excluded from Git):
+   Expand-Archive -Path RealTimeObjectDetection.zip -DestinationPath . -Force
+   (Verify `RealTimeObjectDetection\runs\detect\sign_language_aug\weights\best.pt` exists—if double-nested, move contents up so `runs\` sits directly inside `RealTimeObjectDetection\`.)
+
+Step E: Restore Ollama & Llama 3.1 (Required for Text -> ASL)
+-------------------------------------------------------------
+1. Install Ollama from https://ollama.com if not already installed.
+2. Pull the translation model (restores into `OLLAMA_MODELS`, e.g. `E:\ollama models`, ~4.6 GB):
+   ollama pull llama3.1
+
+Step F: Launch the App
+----------------------
+- Windows (recommended): Run `.\run_app.bat` (uses `RealTimeObjectDetection\signlang_venv` and opens http://localhost:8501).
+- Manual launch: Activate `RealTimeObjectDetection\signlang_venv` and run:
+  streamlit run app.py
 
 You are now ready to run your application on the new PC!
 ================================================================================
